@@ -177,11 +177,69 @@ function TextApp() {
         if (!input) return;
 
         setIsLoading(true);
-        addMessage({ role: Constants.Roles.User, content: input });
-        addMessage({ role: Constants.Roles.Assistant, content: "I should reply to that!" });
+        const newMessages = [...messages, { role: Constants.Roles.User, content: input }];
+        setMessages(newMessages);
 
         inputRef.current.value = "";
+        try {
+            let convo = [...newMessages];
 
+            for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
+
+                const resp = await fetch("https://cs571api.cs.wisc.edu/rest/s26/hw11/ai/responses", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CS571-ID": CS571.getBadgerId()
+                    },
+                    body: JSON.stringify({
+                        messages: convo,
+                        tools: tools
+                    })
+                });
+
+                const data = await resp.json();
+
+                if (data.tool_calls) {
+                    for (const call of data.tool_calls) {
+
+                        convo.push({
+                            type: "function_call",
+                            call_id: call.call_id,
+                            name: call.name,
+                            arguments: call.arguments
+                        });
+
+                        let output = "";
+
+                        if (call.name === "login") {
+                            output = "Please use the Login button at the top of the app.";
+                        } else if (call.name === "register") {
+                            output = "Please use the Register button at the top of the app.";
+                        } else if (call.name === "logout") {
+                            output = "Please use the Logout button at the top of the app.";
+                        }
+
+                        convo.push({
+                            type: "function_call_output",
+                            call_id: call.call_id,
+                            output: output
+                        });
+                    }
+
+                } else if (data.msg) {
+                    addMessage({ role: Constants.Roles.Assistant, content: data.msg });
+                    break;
+                }
+            }
+
+        } catch (err) {
+            addMessage({
+                role: Constants.Roles.Assistant,
+                content: "Something went wrong. Please try again."
+            });
+        }
+        setMessages(convo);
         setIsLoading(false);
     }
 
