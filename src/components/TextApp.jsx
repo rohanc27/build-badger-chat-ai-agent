@@ -181,8 +181,8 @@ function TextApp() {
         setMessages(newMessages);
 
         inputRef.current.value = "";
+        let convo = [...newMessages];
         try {
-            let convo = [...newMessages];
 
             for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
 
@@ -219,6 +219,93 @@ function TextApp() {
                         } else if (call.name === "logout") {
                             output = "Please use the Logout button at the top of the app.";
                         }
+                        else if (call.name === "whoami") {
+                            const resp = await fetch("https://cs571api.cs.wisc.edu/rest/s26/hw11/chat/whoami", {
+                                method: "GET",
+                                credentials: "include",
+                                headers: {
+                                    "X-CS571-ID": CS571.getBadgerId()
+                                }
+                            });
+
+                            const data = await resp.json();
+                            output = JSON.stringify(data);
+                        }
+                        else if (call.name === "get_chatrooms") {
+                            const resp = await fetch("https://cs571api.cs.wisc.edu/rest/s26/hw11/chat/chatrooms", {
+                                method: "GET",
+                                credentials: "include",
+                                headers: {
+                                    "X-CS571-ID": CS571.getBadgerId()
+                                }
+                            });
+
+                            const data = await resp.json();
+                            output = JSON.stringify(data);
+                        }
+
+                        else if (call.name === "get_messages") {
+
+                            const n = Math.min(Math.max(call.arguments?.n ?? 10, 1), 10);
+
+                            let url = "https://cs571api.cs.wisc.edu/rest/s26/hw11/chat/messages";
+
+                            if (call.arguments?.chatroom) {
+                                url += `?chatroom=${encodeURIComponent(call.arguments.chatroom)}`;
+                            }
+
+                            const resp = await fetch(url, {
+                                method: "GET",
+                                credentials: "include",
+                                headers: {
+                                    "X-CS571-ID": CS571.getBadgerId()
+                                }
+                            });
+
+                            const data = await resp.json();
+
+                            if (data.messages) {
+                                data.messages = data.messages.slice(0, n);
+                            }
+
+                            output = JSON.stringify(data);
+                        }
+
+                        else if (call.name === "create_post") {
+
+                            const { chatroom, title, content } = call.arguments;
+
+                            const confirmed = await confirmPost({
+                                chatroom,
+                                title,
+                                content
+                            });
+
+                            if (!confirmed) {
+                                output = JSON.stringify({
+                                    msg: "User cancelled post creation."
+                                });
+                            } else {
+                                const resp = await fetch(
+                                    `https://cs571api.cs.wisc.edu/rest/s26/hw11/chat/messages?chatroom=${encodeURIComponent(chatroom)}`,
+                                    {
+                                        method: "POST",
+                                        credentials: "include",
+                                        headers: {
+                                            "Content-Type": "application/json",
+                                            "X-CS571-ID": CS571.getBadgerId()
+                                        },
+                                        body: JSON.stringify({
+                                            title: title,
+                                            content: content
+                                        })
+                                    }
+                                );
+
+                                const data = await resp.json();
+                                output = JSON.stringify(data);
+                            }
+                        }
 
                         convo.push({
                             type: "function_call_output",
@@ -228,7 +315,7 @@ function TextApp() {
                     }
 
                 } else if (data.msg) {
-                    addMessage({ role: Constants.Roles.Assistant, content: data.msg });
+                    convo.push({ role: Constants.Roles.Assistant, content: data.msg });
                     break;
                 }
             }
